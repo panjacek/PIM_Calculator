@@ -1,0 +1,133 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cd-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Ensure the checkout is still current main
+        id: current
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git fetch origin main --tags
+          head=$(git rev-parse HEAD)
+          main=$(git rev-parse origin/main)
+          missing=""
+          if git merge-base --is-ancestor "$head" "$main"; then
+            released=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+            while IFS= read -r tag; do
+              if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+                continue
+              fi
+              if ! printf '%s\n' "$released" | grep -Fxq "$tag"; then
+                missing="$tag"
+                break
+              fi
+            done < <(git tag --merged "$main" --list 'v*' --sort=-v:refname)
+          fi
+          if [ -n "$missing" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "resume=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$missing" >> "$GITHUB_OUTPUT"
+            if [ "$(git rev-parse "$missing^{commit}")" != "$main" ]; then
+              echo "followup=true" >> "$GITHUB_OUTPUT"
+            fi
+            echo "Resuming tagged release $missing (HEAD $head, origin/main $main)"
+            git checkout --detach "$missing"
+          elif [ "$head" = "$main" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+            echo "Checkout is current main ($head)"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "HEAD $head is not current origin/main $main; skipping, next CI run will handle the newer commit"
+          fi
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          # Keep in sync with root .python-version (release tool is stdlib only).
+          python-version: "3.15"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache: false
+
+      - name: Configure git bot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Prepare local release commit and tag
+        id: bump
+        if: steps.current.outputs.current == 'true' && steps.current.outputs.resume != 'true'
+        run: uv run --no-project --python 3.15 python tools/release.py --ci
+
+      - name: Sync root env (mojo toolchain)
+        if: steps.current.outputs.resume == 'true' || steps.bump.outputs.released == 'true'
+        run: uv sync --group dev
+
+      - name: Build and smoke-test release assets
+        if: steps.current.outputs.resume == 'true' || steps.bump.outputs.released == 'true'
+        run: make build-release-assets test-release-assets
+
+      - name: Push release commit and tag atomically
+        if: steps.bump.outputs.released == 'true'
+        env:
+          BUMP_TAG: ${{ steps.bump.outputs.tag }}
+        run: uv run --no-project --python 3.15 python tools/release.py --push "$BUMP_TAG"
+
+      - name: Create draft GitHub release with assets
+        if: steps.current.outputs.resume == 'true' || steps.bump.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RESUME_TAG: ${{ steps.current.outputs.tag }}
+          BUMP_TAG: ${{ steps.bump.outputs.tag }}
+        run: |
+          tag="${RESUME_TAG:-$BUMP_TAG}"
+          if [ -z "$tag" ]; then
+            echo "missing release tag" >&2
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists; leaving it untouched"
+          else
+            gh release create "$tag" --draft --generate-notes --title "$tag" dist/release/*
+          fi
+
+      - name: Queue CD run for newer main commits
+        if: steps.current.outputs.followup == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run cd.yml --ref main

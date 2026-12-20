@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from PIM_Calculator.pim_calc import PIMCalc, results_to_json
+from PIM_Calculator.pim_calc import PIMCalc, __version__, results_to_json
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -147,6 +147,8 @@ def mojo_cmd(out_file: Path, tx: str, rx: str, tx_band: str, rx_band: str) -> li
         "run",
         "-I",
         ".",
+        "-D",
+        f"version={__version__}",
         "cli.mojo",
         tx,
         "--tx_size",
@@ -171,6 +173,8 @@ def mojo_py_cmd(
         "run",
         "-I",
         ".",
+        "-D",
+        f"version={__version__}",
         "pim_calc_py.mojo",
         tx,
         "--tx_size",

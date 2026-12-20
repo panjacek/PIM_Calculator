@@ -19,7 +19,7 @@ except ImportError as exc:
         "libxcb-xfixes0"
     )
 
-from PIM_Calculator.pim_calc import FloatArray, ImHit, PIMCalc
+from PIM_Calculator.pim_calc import FloatArray, ImHit, PIMCalc, __version__
 
 # try to import plotting
 plt: Any = None
@@ -40,9 +40,6 @@ try:
     from scipy.interpolate import interp1d
 except ImportError as exc:
     sys.exit(f"PIM_GUI_Calculator needs the gui extra (matplotlib/scipy): {exc}")
-
-
-VERSION = "0.4.1"
 
 
 # TODO: add slots and signals
@@ -354,7 +351,7 @@ class MainWindow(QtWidgets.QMainWindow):
             "About",
             f"""PIM Calculator
 This program is a simple GUI for Passive InterModulation Calculation.
-version={VERSION}
+version={__version__}
 """,
         )
 

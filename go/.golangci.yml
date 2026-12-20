@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  enable:
+    - gocritic
+    - gosec
+  exclusions:
+    rules:
+      # Tests only read files they created under t.TempDir().
+      - linters:
+          - gosec
+        path: _test\.go$
+        text: G304

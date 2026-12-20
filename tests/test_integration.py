@@ -37,6 +37,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+VERSION = (ROOT / "VERSION").read_text().strip()
 
 TX = "2152,1932"
 RX = "1752,1900"
@@ -92,13 +93,35 @@ def _run_case(tx: str, rx: str | None, out: Path) -> dict[str, dict]:
             ROOT,
         ),
         "mojo": (
-            ["uv", "run", "mojo", "run", "-I", ".", "pim_calc_py.mojo", tx]
+            [
+                "uv",
+                "run",
+                "mojo",
+                "run",
+                "-I",
+                ".",
+                "-D",
+                f"version={VERSION}",
+                "pim_calc_py.mojo",
+                tx,
+            ]
             + (["-r", rx] if rx else [])
             + ["--output_file", str(out / "mojo.json")],
             ROOT / "mojo",
         ),
         "mojo_pure": (
-            ["uv", "run", "mojo", "run", "-I", ".", "cli.mojo", tx]
+            [
+                "uv",
+                "run",
+                "mojo",
+                "run",
+                "-I",
+                ".",
+                "-D",
+                f"version={VERSION}",
+                "cli.mojo",
+                tx,
+            ]
             + (["-r", rx] if rx else [])
             + ["--output_file", str(out / "mojo_pure.json")],
             ROOT / "mojo",
@@ -201,6 +224,55 @@ def test_three_tx_case(three_tx: dict[str, dict]) -> None:
     counts = {n: (len(p["IM3"]), len(p["IM5"])) for n, p in three_tx.items()}
     assert counts["python"] == counts["mojo"] == counts["mojo_pure"] == (15, 57)
     assert counts["go"] == (12, 27)
+
+
+def test_cli_versions() -> None:
+    """All four CLIs print exactly the root VERSION and exit 0."""
+    cmds: dict[str, tuple[list[str], Path]] = {
+        "python": (
+            ["uv", "run", "--project", ".", "PIM_Calculator", "--version"],
+            ROOT / "python",
+        ),
+        "go": ([str(ROOT / "dist" / "pim_calc-go"), "--version"], ROOT),
+        "mojo": (
+            [
+                "uv",
+                "run",
+                "mojo",
+                "run",
+                "-I",
+                ".",
+                "-D",
+                f"version={VERSION}",
+                "pim_calc_py.mojo",
+                "--version",
+            ],
+            ROOT / "mojo",
+        ),
+        "mojo_pure": (
+            [
+                "uv",
+                "run",
+                "mojo",
+                "run",
+                "-I",
+                ".",
+                "-D",
+                f"version={VERSION}",
+                "cli.mojo",
+                "--version",
+            ],
+            ROOT / "mojo",
+        ),
+    }
+    for name, (cmd, cwd) in cmds.items():
+        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=False)
+        assert proc.returncode == 0, (
+            f"{name} --version failed:\n{proc.stdout}\n{proc.stderr}"
+        )
+        assert proc.stdout.strip() == VERSION, (
+            f"{name} --version printed {proc.stdout!r}, want {VERSION!r}"
+        )
 
 
 def test_single_tx_case(single_tx: dict[str, dict]) -> None:

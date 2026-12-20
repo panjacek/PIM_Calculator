@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -13,41 +13,48 @@ authors = [
     { name = "Jacek Kreft" }
 ]
 dependencies = [
-    "numpy>=1.13.3",
+    "numpy==2.5.5",
 ]
 
 [project.optional-dependencies]
 test = [
-    "pytest",
-    "pytest-benchmark[histogram]",
-    "pytest-mock",
-    "pytest-cov",
-    "scipy",
-    "matplotlib>=2.0",
+    "pytest==9.2.0",
+    "pytest-benchmark[histogram]==5.3.1",
+    "pytest-mock==3.17.0",
+    "pytest-cov==7.1.0",
+    "scipy==1.18.1",
+    "matplotlib==3.11.2",
 ]
 gui = [
-    "PySide6",
-    "scipy>=1.0",
-    "matplotlib>=2.0",
+    "PySide6==6.12.1",
+    "scipy==1.18.1",
+    "matplotlib==3.11.2",
 ]
 
 [project.scripts]
 PIM_Calculator = "PIM_Calculator.pim_calc:main"
 PIM_GUI_Calculator = "PIM_Calculator.pimQt:main"
 
+[tool.uv]
+# Supply-chain cooldown: only resolve packages uploaded at least 7 days ago.
+exclude-newer = "7 days"
+# Direct pins deliberately bumped inside the 7-day window; drop once aged.
+exclude-newer-package = { ruff = "2 days", ty = "2 days", mypy = "2 days" }
+
 [dependency-groups]
 dev = [
-    "pytest",
-    "pytest-benchmark[histogram]",
-    "pytest-cov",
-    "pytest-mock",
-    "pytest-qt",
-    "pytest-xvfb",
-    "ruff",
-    "mypy",
-    "bandit",
-    "scipy",
-    "matplotlib>=2.0",
+    "pytest==9.2.0",
+    "pytest-benchmark[histogram]==5.3.1",
+    "pytest-cov==7.1.0",
+    "pytest-mock==3.17.0",
+    "pytest-qt==4.5.0",
+    "pytest-xvfb==3.1.1",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "ty==1.5.0",
+    "bandit==1.9.4",
+    "scipy==1.18.1",
+    "matplotlib==3.11.2",
 ]
 
 [tool.pytest.ini_options]
@@ -74,3 +81,16 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 module = ["PySide6.*", "PySide2.*", "pytestqt.*", "scipy.*", "matplotlib.backends.*"]
 ignore_missing_imports = true
+
+[tool.ty.environment]
+python-version = "3.13"
+
+[tool.ty.analysis]
+# Keep in sync with root pyproject.toml and mypy overrides above.
+allowed-unresolved-imports = [
+    "PySide6.**",
+    "PySide2.**",
+    "pytestqt.**",
+    "scipy.**",
+    "matplotlib.backends.**",
+]

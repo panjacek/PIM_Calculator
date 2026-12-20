@@ -1,66 +1,51 @@
-# Versioning (Semver) — Exploration
+# Versioning (Semver)
 
-Status: **implemented for `0.4.1`.** Root `VERSION` is the source of truth, all
-manifests aligned to it. No changelog file: release notes go in the annotated
-`vX.Y.Z` tag message. Tag `v0.4.1` pending (manual, on explicit instruction).
+Status: **automated via CD.** Root `VERSION` is the single source of truth for
+one repo version (strict `X.Y.Z`). Releases are computed from conventional
+commits and tagged `vX.Y.Z` after green CI on `main`; release notes and staged
+assets live in a draft GitHub Release that a human publishes. No `CHANGELOG.md`
+exists. Full operational rules and troubleshooting: [`../RELEASING.md`](../RELEASING.md);
+short overview: [`release.md`](release.md).
 
 ## Current state
 
-| Flavour | Where version lives        | Current value |
-|---------|----------------------------|---------------|
-| repo    | root `VERSION`             | `0.4.1`       |
-| python  | `python/pyproject.toml`    | `0.4.1`       |
-| qt gui  | `python/PIM_Calculator/pimQt.py` | `0.4.1` |
-| go      | nothing                    | —             |
-| mojo    | root `pyproject.toml`¹     | `0.4.1`       |
-| tags    | git tags                   | none          |
+| Component | Where version lives | Current |
+|---|---|---|
+| repo source of truth | root `VERSION` | `0.4.1` |
+| root dev manifest | root `pyproject.toml` version + `pim-calculator==X.Y.Z` pin | `0.4.1` |
+| python package | `python/pyproject.toml` version | `0.4.1` |
+| python runtime/UI | `importlib.metadata.version("pim-calculator")` -> `__version__` | derived |
+| qt gui | imports `__version__` (no literal) | derived |
+| go | `PIM_Calculator.Version`, injected via `-ldflags -X` from `VERSION` | derived |
+| mojo (both CLIs) | `get_defined_string["version", "dev"]`, injected via `-D version=$(VERSION)` | derived |
+| locks | `uv.lock`, `python/uv.lock` | synced by release tool |
+| tags/releases | CD creates annotated `vX.Y.Z` + draft GitHub Release | none yet; first CD run tags `v0.4.1` as baseline |
 
-¹ Root manifest is the dev environment for the mojo wrapper, not really a
-product version.
+All CLIs support `--version` printing exactly `X.Y.Z`; the web header shows the
+version. Data/schema versions remain independent from the package version.
 
-All versioned files are aligned to `0.4.1`, with root `VERSION` as the
-single source of truth.
+## Decisions
 
-## Questions to answer before implementing
+- **Single repo version** across flavours (`vX.Y.Z` covers Python, Go, Mojo):
+  flavours ship together; revisit per-flavour versions if Mojo becomes a
+  standalone project.
+- **Bump rules:** conventional commits; `feat` -> minor, `fix`/`perf` -> patch,
+  breaking (`!` or `BREAKING CHANGE`/`BREAKING-CHANGE`) -> major when major >= 1,
+  minor on `0.x`; docs/tests/chore/ci/build/non-conventional -> no bump.
+  Strongest wins. Changes only to docs/tests/workflow/Markdown never release.
+- **Manual override:** bump root `VERSION` above the last tag, run
+  `python tools/release.py --apply` to sync both `pyproject.toml` files and both
+  `uv.lock` files, and commit those changes in the PR; routine manual
+  bumps/tags are not part of the flow.
+- **Changelog:** GitHub Release notes generated from commits; no changelog file
+  or manual tag-message release notes.
+- **Packaging:** release assets (Go binaries, Linux Mojo binary with bundled
+  runtime libs, Python wheel/sdist, checksums) are built and smoke-tested in CI
+  and attached to the draft release; no PyPI/Docker publishing in v1.
+- **First release:** bootstrap with no tag tags the current `VERSION` as a
+  baseline; subsequent runs use normal bump rules.
 
-1. **One version or three?**
-   - *Single repo version* (`vX.Y.Z` tag covers all flavours): simplest,
-     fits a monorepo where flavours ship together. Recommended start.
-   - *Per-flavour tags* (`python-v1.2.0`, `go-v0.3.0`, ...): only worth it
-     when flavours release on independent cadences.
-2. **Where is the source of truth?** Options: a root `VERSION` file read by
-   release scripts; the root manifest; per-flavour manifests kept in sync
-   manually. One file, one bump command.
-3. **What does MAJOR mean per flavour?**
-   - python lib: public API change (`PIMCalc`, CLI flags).
-   - go: CLI flag/output format change.
-   - mojo: wrapper CLI contract change.
-4. **Shared-core coupling:** go reimplements the algorithm; mojo calls the
-   python lib. If the core math changes behaviour (e.g. band handling),
-   every flavour's results change. Does a "math" fix bump all flavours?
-   The cross-flavour integration job in CI is exactly the guardrail that
-   detects such drift.
-5. **Mojo split point:** mojo is planned to become a standalone app next to
-   being a wrapper. That is the natural moment to give it its own version.
-6. **Automation:** manual `git tag vX.Y.Z` with release notes vs
-   release-please / changesets. Manual first, automate when it hurts.
-7. **Pre-1.0 policy:** while in `0.x`, semver allows breaking changes in
-   MINOR bumps (`0.3.0` may break `0.2.x`). Fine until the python API
-   stabilises; going `1.0.0` is a promise, not a milestone party.
-8. **Changelog granularity:** single annotated tag message with a "Flavours
-   affected:" line per release keeps it KISS.
-
-## Working recommendation (for future decision)
-
-- Single repo version, source of truth = root `VERSION` file.
-- Tag `vX.Y.Z`; annotate which flavour(s) changed in the tag message and
-  changelog.
-- Bump rules: same as standard semver, applied to the union of flavour
-  changes (any flavour breaking → MINOR bump while in 0.x).
-- Revisit per-flavour versioning when mojo goes standalone.
-
-## First concrete steps (done for `0.4.1`)
-
-1. Manifests use real semver (`0.4.1`), root `VERSION` added.
-2. Version bumped by hand in all three places + `uv lock`.
-3. Optional CI job later: verify `VERSION`, manifests and latest tag agree.
+History: the earlier manual exploration questions (one vs per-flavour versions,
+manual tag messages, tag-pending `0.4.1`) were resolved by the automated flow
+above; previous manual alignment to `0.4.1` is now maintained by
+`tools/release.py`.

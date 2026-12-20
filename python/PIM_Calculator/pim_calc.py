@@ -8,10 +8,17 @@ import logging
 import pprint
 import sys
 from collections.abc import Sequence
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _distribution_version
 from itertools import cycle
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
+
+try:
+    __version__ = _distribution_version("pim-calculator")
+except PackageNotFoundError:
+    __version__ = "unknown"
 
 type PimTable = np.ndarray[tuple[int, ...], np.dtype[Any]]
 type FloatArray = np.ndarray[tuple[int, ...], np.dtype[np.floating[Any]]]
@@ -29,7 +36,7 @@ IM5_TABLE_DTYPE = np.dtype(
 class PIMCalc:
     """PIM calculator class"""
 
-    logger: logging.Logger = None  # type: ignore[assignment]
+    logger: logging.Logger = cast(logging.Logger, None)
 
     def __init__(self, **kwargs: Any) -> None:
         for k, v in kwargs.items():
@@ -320,6 +327,7 @@ def read_args() -> dict[str, Any]:
 
     # read CLI args
     parser = argparse.ArgumentParser()
+    parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("tx_list", help="List of TX Carriers")
     parser.add_argument(
         "--tx_size", dest="tx_size", help="List of TX Carriers bands [5MHz]"

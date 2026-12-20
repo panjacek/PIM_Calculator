@@ -1,4 +1,7 @@
-.PHONY: help build build-go build-mojo build-python test test-unit test-integration test-perf test-python test-python-unit test-python-gui test-go test-mojo test-web setup-web lint lint-tests lint-python lint-go lint-mojo format format-python format-mojo format-tests format-go install sync sync-root sync-python sync-go run-python-cli run-python-gui run-go-cli run-mojo-cli run-mojo-py-cli run-web clean
+.PHONY: help build build-go build-mojo build-python build-release-assets test test-unit test-release test-release-assets test-integration test-perf test-python test-python-unit test-python-gui test-go test-mojo test-web setup-web lint lint-tests lint-python lint-go lint-mojo format format-python format-mojo format-tests format-go install sync sync-root sync-python sync-go run-python-cli run-python-gui run-go-cli run-mojo-cli run-mojo-py-cli run-web clean
+
+VERSION := $(shell cat VERSION)
+RELEASE_DIR := dist/release
 
 help: ## Show available targets
 	@awk -F ':.*?## ' '/^#########/ {printf "\n%s\n", $$0} /^[a-zA-Z_-]+:.*?## / {printf "%-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -8,6 +11,12 @@ help: ## Show available targets
 test: test-python test-go test-mojo test-integration test-perf ## Run all suites (unit + integration + perf)
 
 test-unit: test-python-unit test-go test-mojo ## Run all unit suites (python/go/mojo)
+
+test-release: ## Release automation unit tests (tools/release.py)
+	uv run --project python pytest -p no:pytest-qt -o python_files=test_release.py tests/test_release.py
+
+test-release-assets: ## Smoke-test staged release assets in dist/release (incl. clean-container mojo)
+	uv run --no-project --python 3.15 python tools/check_release_assets.py
 
 test-perf: ## Python pytest-benchmark performance tests
 	$(MAKE) -C python test-perf
@@ -34,18 +43,20 @@ test-mojo: ## Mojo test suite (needs mojo toolchain)
 
 lint: lint-python lint-go lint-mojo lint-tests ## Run all linters
 
-lint-python: ## Ruff, mypy and bandit on python/
+lint-python: ## Ruff check+format, mypy, ty, bandit, lock check on python/
 	$(MAKE) -C python lint
 
-lint-go: ## go vet
+lint-go: ## golangci-lint, gofmt check, tidy diff
 	$(MAKE) -C go lint
 
 lint-mojo: ## mblack on mojo/
 	$(MAKE) -C mojo lint
 
-lint-tests: ## Ruff + mypy on tests/ and web/
-	uv run ruff check tests web
-	uv run --group dev --group web mypy tests web
+lint-tests: ## Ruff check+format + mypy + ty on tests/, web/ and tools/
+	uv run ruff check tests web tools
+	uv run ruff format --check tests web tools
+	uv run --group dev --group web mypy tests web tools
+	uv run --group dev --group web ty check tests web tools
 
 ######### FORMAT #########
 
@@ -57,10 +68,10 @@ format-python: ## ruff format on python/
 format-mojo: ## mblack on mojo/
 	$(MAKE) -C mojo format
 
-format-tests: ## ruff format on tests/
-	uv run ruff format tests
+format-tests: ## ruff format on tests/, web/ and tools/
+	uv run ruff format tests web tools
 
-format-go: ## gofmt
+format-go: ## gofmt -s
 	$(MAKE) -C go format
 
 ######### SYNC #########
@@ -80,6 +91,15 @@ sync-go:
 ######### BUILD / INSTALL #########
 
 build: build-go build-mojo build-python ## Build all packages into ./dist (go/mojo CLIs + python wheel/sdist)
+
+build-release-assets: ## Build versioned release assets into dist/release (go cross, mojo, python, checksums)
+	rm -rf $(RELEASE_DIR)
+	mkdir -p $(RELEASE_DIR)
+	$(MAKE) -C go build-release-assets VERSION=$(VERSION) RELEASE_DIR="$(abspath $(RELEASE_DIR))"
+	$(MAKE) -C mojo build-release-assets VERSION=$(VERSION) RELEASE_DIR="$(abspath $(RELEASE_DIR))"
+	uv build --project python --out-dir $(RELEASE_DIR)
+	rm -f $(RELEASE_DIR)/.gitignore
+	cd $(RELEASE_DIR) && sha256sum * > SHA256SUMS.txt
 
 build-go: ## Build the go CLI binary (dist/pim_calc-go)
 	$(MAKE) -C go build

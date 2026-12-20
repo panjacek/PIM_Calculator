@@ -6,6 +6,8 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       uv-root:
         patterns:
@@ -18,6 +20,8 @@ updates:
     directory: "/python"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       uv-python:
         patterns:

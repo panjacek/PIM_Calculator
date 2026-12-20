@@ -11,22 +11,27 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # --- flavour: python -----------------------------------------------------
   python-lint:
-    name: python / lint (ruff + mypy + bandit)
+    name: python / lint (ruff + mypy + ty + bandit + format/lock)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
       - name: Sync python env
-        run: uv sync --project python --group dev
-      - name: Lint python package (ruff, mypy, bandit)
+        run: uv sync --locked --project python --group dev
+      - name: Lint python package (ruff, mypy, ty, bandit, format/lock)
         run: make lint-python
-      - name: Lint shared tests (ruff, mypy)
+      - name: Lint shared tests (ruff, mypy, ty, format)
         run: |
           make lint-tests
+      - name: Release script unit tests
+        run: make test-release
 
   python-unit:
     name: python / unit tests
@@ -76,16 +81,33 @@ jobs:
 
   # --- flavour: go ---------------------------------------------------------
   go-lint:
-    name: go / lint (vet)
+    name: go / lint (golangci-lint)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go/go.mod
           cache: false
-      - name: Go vet
+      - name: Install golangci-lint
+        env:
+          GOLANGCI_LINT_VERSION: v2.16.0
+          GOLANGCI_LINT_SHA256: 9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
+        run: |
+          version="${GOLANGCI_LINT_VERSION#v}"
+          archive="golangci-lint-${version}-linux-amd64.tar.gz"
+          curl --fail --silent --show-error --location \
+            --output "${RUNNER_TEMP}/${archive}" \
+            "https://github.com/golangci/golangci-lint/releases/download/${GOLANGCI_LINT_VERSION}/${archive}"
+          echo "${GOLANGCI_LINT_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check
+          mkdir -p "${RUNNER_TEMP}/golangci-lint"
+          tar --extract --gzip --file "${RUNNER_TEMP}/${archive}" \
+            --directory "${RUNNER_TEMP}/golangci-lint" --strip-components=1
+          echo "${RUNNER_TEMP}/golangci-lint" >> "$GITHUB_PATH"
+      - name: Go lint
         run: make lint-go
 
   go-test:
@@ -207,16 +229,17 @@ jobs:
         run: make test-web
 
   # --- native binaries ------------------------------------------------------
-  # Final gate: with every flavour green (incl. the cross-flavour
-  # comparison), build the release candidates and store them as temporary run
-  # artifacts (short retention; a future tag-driven release workflow will
-  # turn them into a proper GitHub Release / PyPI upload). This is also the
-  # only place the pure mojo CLI gets compiled.
+  # Final gate: with every test job green (flavours, integration, web, perf),
+  # build the versioned release assets exactly as CD does and smoke-test them
+  # (including a clean ubuntu:26.04 container for the Mojo binary and fresh
+  # venvs for wheel/sdist). Store dist/release as a temporary run artifact
+  # (short retention); CD (.github/workflows/cd.yml) attaches the same assets
+  # to the draft GitHub Release after a green main CI run.
   binaries:
-    name: binaries / CLIs + python package
-    needs: [integration]
+    name: binaries / release assets
+    needs: [integration, web-e2e, python-perf]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -226,23 +249,24 @@ jobs:
           cache: false
       - name: Sync root env (mojo toolchain)
         run: uv sync --group dev
-      - name: Build packages into ./dist (go/mojo CLIs + python wheel/sdist)
-        run: make build
-      - name: Upload packages artifact
+      - name: Build and smoke-test release assets
+        run: make build-release-assets test-release-assets
+      - name: Upload release assets artifact
         uses: actions/upload-artifact@v7
         with:
           name: packages-linux-amd64
-          path: dist/
+          path: dist/release/
           retention-days: 14
           if-no-files-found: error
 
   # --- performance ---------------------------------------------------------
-  # Runs in parallel with the other flavours: benchmarks need only the python
-  # lib. No timing gates (runner noise); autosaved JSONs are kept as artifacts
-  # so runs can be compared later via pytest-benchmark --benchmark-compare.
+  # Runs after the full python suite (lint, unit, version matrix, GUI) is
+  # green so failing PRs don't spend runner time on benchmarks. No timing
+  # gates (runner noise); autosaved JSONs are kept as artifacts so runs can
+  # be compared later via pytest-benchmark --benchmark-compare.
   python-perf:
     name: python / perf benchmarks
-    needs: [python-lint, python-unit]
+    needs: [python-lint, python-unit, python-version-matrix, python-gui]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
