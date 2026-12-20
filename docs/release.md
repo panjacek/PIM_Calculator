@@ -51,8 +51,9 @@ Docs/tests/workflows/Markdown-only changes never release. Manual override: bump
 - Go: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`,
   `windows-amd64.exe`. Only `linux-amd64` is runtime-tested; others are
   compile/format checks only.
-- Mojo pure `linux-amd64` + bundled runtime libs (`$ORIGIN` RUNPATH); tested in
-  clean `ubuntu:26.04` container.
+- Mojo `.tar.gz` bundle `pim_calc-mojo-pure-vX.Y.Z-linux-amd64.tar.gz` with the
+  pure `linux-amd64` binary + runtime libs (`$ORIGIN` RUNPATH); tested in clean
+  `ubuntu:26.04` container.
 - Python wheel + sdist; installed and smoke-tested in fresh temp venvs.
 - `SHA256SUMS.txt`.
 

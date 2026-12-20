@@ -31,13 +31,18 @@ $(BIN): $(SRC) ../VERSION Makefile
 # the binary still loads after checkout/venv moves.
 MOJO_LIB = $(shell uv run --project .. python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")/modular/lib
 MOJO_RUNTIME_LIBS = libKGENCompilerRTShared.so libAsyncRTRuntimeGlobals.so libMSupportGlobals.so libLLVMSupport.so
+MOJO_ASSET := pim_calc-mojo-pure-v$(VERSION)-linux-amd64
+MOJO_STAGE := $(DIST)/mojo-release/$(MOJO_ASSET)
 
 build-release-assets: $(BIN)
-	mkdir -p $(RELEASE_DIR)
-	cp $(BIN) $(RELEASE_DIR)/pim_calc-mojo-pure-v$(VERSION)-linux-amd64
+	rm -rf $(DIST)/mojo-release
+	mkdir -p $(MOJO_STAGE) $(RELEASE_DIR)
+	cp $(BIN) $(MOJO_STAGE)/$(MOJO_ASSET)
 	for lib in $(MOJO_RUNTIME_LIBS); do \
-		cp "$(MOJO_LIB)/$$lib" $(RELEASE_DIR)/ || exit 1; \
+		cp "$(MOJO_LIB)/$$lib" $(MOJO_STAGE)/ || exit 1; \
 	done
+	tar -czf $(RELEASE_DIR)/$(MOJO_ASSET).tar.gz -C $(DIST)/mojo-release $(MOJO_ASSET)
+	rm -rf $(DIST)/mojo-release
 
 run-mojo-cli: $(BIN)
 	LD_LIBRARY_PATH="$(MOJO_LIB):$$LD_LIBRARY_PATH" $(BIN) $(CALC_ARGS)

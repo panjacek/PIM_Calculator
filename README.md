@@ -266,8 +266,8 @@ Run `make help` for the full annotated list. The essentials:
   (`make build-go`, `make build-mojo`, `make build-python` for individual
   flavours), `make install`, `make clean`
 - `make build-release-assets` / `make test-release-assets` - stage versioned
-  release assets into `dist/release/` (Go cross binaries, Linux Mojo binary
-  with bundled runtime libs, Python wheel/sdist, `SHA256SUMS.txt`) and
+  release assets into `dist/release/` (Go cross binaries, Linux Mojo `.tar.gz`
+  bundle with runtime libs, Python wheel/sdist, `SHA256SUMS.txt`) and
   smoke-test them (see [`RELEASING.md`](RELEASING.md))
 
 ## Development environment

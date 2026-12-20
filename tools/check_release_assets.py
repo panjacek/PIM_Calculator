@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import venv
 from pathlib import Path
@@ -51,8 +52,12 @@ def _go_asset(version: str, target: str) -> str:
     return f"pim_calc-go-v{version}-{target}{suffix}"
 
 
-def _mojo_asset(version: str) -> str:
+def _mojo_binary(version: str) -> str:
     return f"pim_calc-mojo-pure-v{version}-linux-amd64"
+
+
+def _mojo_asset(version: str) -> str:
+    return f"{_mojo_binary(version)}.tar.gz"
 
 
 def _wheel_asset(version: str) -> str:
@@ -187,8 +192,44 @@ def _docker_available(docker: str) -> bool:
     return proc.returncode == 0
 
 
-def _smoke_mojo_container(staging: Path, version: str, docker: str) -> None:
-    binary = f"/assets/{_mojo_asset(version)}"
+def _extract_mojo_bundle(staging: Path, version: str, dest: Path) -> Path:
+    archive = staging / _mojo_asset(version)
+    assert archive.is_file() and archive.stat().st_size > 0, f"missing {archive}"
+    binary_name = _mojo_binary(version)
+    expected = {f"{binary_name}/{binary_name}"}
+    expected.update(f"{binary_name}/{lib}" for lib in MOJO_RUNTIME_LIBS)
+    with tarfile.open(archive, "r:gz") as tar:
+        members = tar.getmembers()
+        names: set[str] = set()
+        for member in members:
+            name = member.name[2:] if member.name.startswith("./") else member.name
+            path = Path(name)
+            if (
+                path.is_absolute()
+                or ".." in path.parts
+                or not path.parts
+                or path.parts[0] != binary_name
+            ):
+                raise AssertionError(f"unexpected Mojo archive member: {member.name}")
+            if member.isfile():
+                names.add(name)
+            elif not member.isdir():
+                raise AssertionError(f"unsupported Mojo archive member: {member.name}")
+        assert expected <= names, (
+            f"Mojo archive missing entries: {sorted(expected - names)}"
+        )
+        tar.extractall(dest, filter="data")
+    bundle = dest / binary_name
+    for name in (binary_name, *MOJO_RUNTIME_LIBS):
+        path = bundle / name
+        assert path.is_file() and path.stat().st_size > 0, (
+            f"missing {name} in Mojo archive"
+        )
+    return bundle
+
+
+def _smoke_mojo_container(bundle: Path, version: str, docker: str) -> None:
+    binary = f"/assets/{_mojo_binary(version)}"
     with tempfile.TemporaryDirectory(prefix="pim-mojo-smoke-") as raw_out:
         out_dir = Path(raw_out)
         version_cmd = [
@@ -198,7 +239,7 @@ def _smoke_mojo_container(staging: Path, version: str, docker: str) -> None:
             "linux/amd64",
             "--rm",
             "-v",
-            f"{staging}:/assets:ro",
+            f"{bundle.resolve()}:/assets:ro",
             "ubuntu:26.04",
             binary,
             "--version",
@@ -214,7 +255,7 @@ def _smoke_mojo_container(staging: Path, version: str, docker: str) -> None:
             "linux/amd64",
             "--rm",
             "-v",
-            f"{staging}:/assets:ro",
+            f"{bundle.resolve()}:/assets:ro",
             "-v",
             f"{out_dir}:/out",
             "ubuntu:26.04",
@@ -247,8 +288,8 @@ def _has_origin_runpath(binary: Path) -> bool:
     return b"$ORIGIN" in binary.read_bytes()
 
 
-def _smoke_mojo_local_fallback(staging: Path, version: str) -> None:
-    binary = staging / _mojo_asset(version)
+def _smoke_mojo_local_fallback(bundle: Path, version: str) -> None:
+    binary = bundle / _mojo_binary(version)
     assert _has_origin_runpath(binary), (
         "Mojo binary lacks $ORIGIN RUNPATH; it only works with local venv libs"
     )
@@ -259,7 +300,7 @@ def _smoke_mojo_local_fallback(staging: Path, version: str) -> None:
         local_binary = tmp / binary.name
         shutil.copy2(binary, local_binary)
         for lib in MOJO_RUNTIME_LIBS:
-            shutil.copy2(staging / lib, libs / lib)
+            shutil.copy2(bundle / lib, libs / lib)
         env = _minimal_env(tmp, {"LD_LIBRARY_PATH": str(libs)})
         version_proc = _run([str(local_binary), "--version"], tmp, env)
         assert version_proc.stdout.strip() == version, (
@@ -283,27 +324,22 @@ def _smoke_mojo_local_fallback(staging: Path, version: str) -> None:
 
 
 def _smoke_mojo(staging: Path, version: str) -> None:
-    binary = staging / _mojo_asset(version)
-    assert binary.is_file() and binary.stat().st_size > 0, f"missing {binary}"
-    for lib in MOJO_RUNTIME_LIBS:
-        lib_path = staging / lib
-        assert lib_path.is_file() and lib_path.stat().st_size > 0, (
-            f"missing bundled Mojo runtime lib {lib}"
+    with tempfile.TemporaryDirectory(prefix="pim-mojo-bundle-") as raw_tmp:
+        bundle = _extract_mojo_bundle(staging, version, Path(raw_tmp))
+        docker = shutil.which("docker")
+        if docker is not None and _docker_available(docker):
+            _smoke_mojo_container(bundle, version, docker)
+            return
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            raise AssertionError(
+                "Docker is required for the clean-container Mojo binary smoke test in CI"
+            )
+        print(
+            "WARN: Docker unavailable; running local bundled-libs fallback for Mojo "
+            "binary (CI runs the ubuntu:26.04 container test)",
+            file=sys.stderr,
         )
-    docker = shutil.which("docker")
-    if docker is not None and _docker_available(docker):
-        _smoke_mojo_container(staging, version, docker)
-        return
-    if os.environ.get("GITHUB_ACTIONS") == "true":
-        raise AssertionError(
-            "Docker is required for the clean-container Mojo binary smoke test in CI"
-        )
-    print(
-        "WARN: Docker unavailable; running local bundled-libs fallback for Mojo "
-        "binary (CI runs the ubuntu:26.04 container test)",
-        file=sys.stderr,
-    )
-    _smoke_mojo_local_fallback(staging, version)
+        _smoke_mojo_local_fallback(bundle, version)
 
 
 def _install_and_smoke(artifact: Path, version: str, label: str) -> None:
