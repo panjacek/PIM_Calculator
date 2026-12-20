@@ -1,6 +1,6 @@
 [project]
 name = "pim-calculator-mojo"
-version = "0.4.1"
+version = "0.4.2"
 description = "Mojo integration environment for Passive Intermodulation Calculator"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -11,7 +11,7 @@ authors = [
 dependencies = [
     "mojo==1.3.0",
     "numpy==2.5.5",
-    "pim-calculator==0.4.1",
+    "pim-calculator==0.4.2",
 ]
 
 [dependency-groups]
