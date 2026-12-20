@@ -24,10 +24,10 @@
 
 ## Notes
 
-- Default python: 3.15.0 (pinned via root `.python-version`, honoured by uv)
+- Default python: 3.15 (latest 3.15.x, pinned via root `.python-version`, honoured by uv)
 - Mojo toolchain: install via `uv pip install mojo` (https://mojolang.org/install/), version pinned in pyproject.toml
 - Ruff: N999 ignored (module naming), E741 ignored (i,j,k,l,m carrier indices are domain convention)
-- Python lint stack: ruff + mypy + bandit (`make lint-python`, `make lint-tests`); mypy config in both pyprojects, PySide6/scipy/qt backends stubs via overrides
+- Python lint stack: ruff + mypy + ty + bandit (`make lint-python`, `make lint-tests`); mypy/ty config in both pyprojects, PySide6/scipy/qt backends stubs via overrides/allowed-unresolved-imports
 - Public python API is fully typed (PEP 695 type aliases in pim_calc.py); keep new code annotated
 - All build artifacts land in root `dist/` (gitignored): `pim_calc-go`,
   `pim_calc-mojo-pure`, python wheel + sdist; removed by `make clean`

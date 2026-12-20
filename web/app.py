@@ -13,9 +13,11 @@ import pandas as pd
 import streamlit as st
 
 import pim_web
+from PIM_Calculator.pim_calc import __version__
 
 st.set_page_config(page_title="PIM Calculator", layout="wide")
 st.title("PIM Calculator")
+st.caption(f"version {__version__}")
 
 DEFAULT_TX = pd.DataFrame({"Frequency": [1980.0, 1940.0], "Bandwidth": [5.0, 5.0]})
 DEFAULT_RX = pd.DataFrame({"Frequency": [1900.0, 1880.0], "Bandwidth": [5.0, 5.0]})
@@ -112,7 +114,7 @@ else:
         chart = (
             alt.Chart(frame)
             .mark_area(opacity=0.35, line={"opacity": 1.0})
-            .encode(
+            .encode(  # ty: ignore[missing-attribute]
                 x=alt.X("x", title="Frequency [MHz]"),
                 y=alt.Y("y", title="Power (normalized)"),
                 color="kind",

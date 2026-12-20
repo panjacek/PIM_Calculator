@@ -10,7 +10,7 @@ cross-flavour integration test in CI.
 [![License: Unlicense](https://img.shields.io/badge/license-Unlicense-blue.svg)](LICENSE)
 [![python-3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB.svg)](python/pyproject.toml)
 [![go-1.27](https://img.shields.io/badge/go-1.27-00ADD8.svg)](go/go.mod)
-[![mojo-1.2](https://img.shields.io/badge/mojo-1.2-FFCF00.svg)](pyproject.toml)
+[![mojo-1.3](https://img.shields.io/badge/mojo-1.3-FFCF00.svg)](pyproject.toml)
 
 ## What is PIM?
 
@@ -102,14 +102,16 @@ span every flavour and therefore need all toolchains installed.
 Same arguments for the python and mojo flavours:
 
 ```
-PIM_Calculator [-h] [--tx_size TX_SIZE] [-r RX_LIST] [--rx_size RX_SIZE]
-                [--output_file OUTPUT_FILE] [--log_lvl LOG_LVL]
-                tx_list
+PIM_Calculator [-h] [--version] [--tx_size TX_SIZE] [-r RX_LIST]
+                [--rx_size RX_SIZE] [--output_file OUTPUT_FILE]
+                [--log_lvl LOG_LVL] tx_list
+PIM_Calculator --version
 ```
 
 | argument | description |
 | -------- | ----------- |
 | tx_list (positional) | List of TX carriers, e.g. `2152,1932` |
+| --version | Print `X.Y.Z` version and exit 0 |
 | --tx_size TX_SIZE | TX carrier bandwidths in MHz [5 per carrier] |
 | -r RX_LIST, --rx_list RX_LIST | List of RX carriers |
 | --rx_size RX_SIZE | RX carrier bandwidths in MHz [5 per carrier] |
@@ -118,7 +120,10 @@ PIM_Calculator [-h] [--tx_size TX_SIZE] [-r RX_LIST] [--rx_size RX_SIZE]
 
 The go flavour uses flags instead:
 `dist/pim_calc-go -tx_band "5,5" -rx_list "1752,1900" -rx_band "5,5" 2152,1932`
-(band lists are always explicit there — no auto-expansion).
+(band lists are always explicit there — no auto-expansion). It also supports
+`dist/pim_calc-go --version`. Both Mojo CLIs (`cli.mojo` and
+`pim_calc_py.mojo`) support `--version` too, printing the compile-time version
+injected with `-D version=X.Y.Z`.
 
 JSON output (identical schema in all flavours), for the case
 `2152,1932 -r 1752,1900`:
@@ -244,8 +249,10 @@ Run `make help` for the full annotated list. The essentials:
 - `make test-unit` - unit suites only, fast loop
 - `make test-perf` - performance benchmarks (`pytest-benchmark`; SVG
   histograms + JSON report land in `python/.benchmarks/`)
+- `make test-release` - release automation unit tests (`tests/test_release.py`)
 - `make lint` / `make format` - linters / auto-format for all flavours
-  (python side: ruff + mypy + bandit)
+  (python side: ruff + mypy + ty + bandit + format/lock check; go side:
+  golangci-lint)
 - `make sync` - upgrade dep versions & re-lock/re-sync all flavours
   (root uv env, python/, go/)
 - `make test-integration` - cross-flavour comparison (see [`docs/ci.md`](docs/ci.md))
@@ -258,6 +265,10 @@ Run `make help` for the full annotated list. The essentials:
 - `make build` - build all packages: go/mojo CLI binaries + python wheel/sdist
   (`make build-go`, `make build-mojo`, `make build-python` for individual
   flavours), `make install`, `make clean`
+- `make build-release-assets` / `make test-release-assets` - stage versioned
+  release assets into `dist/release/` (Go cross binaries, Linux Mojo binary
+  with bundled runtime libs, Python wheel/sdist, `SHA256SUMS.txt`) and
+  smoke-test them (see [`RELEASING.md`](RELEASING.md))
 
 ## Development environment
 
@@ -270,7 +281,7 @@ uv sync --group dev --group web
 ```
 
 Mojo toolchain: https://mojolang.org/install/ (installed as the pinned
-`mojo==1.2.0` dependency of the root project).
+`mojo==1.3.0` dependency of the root project).
 
 ## Documentation
 
@@ -280,5 +291,8 @@ Mojo toolchain: https://mojolang.org/install/ (installed as the pinned
   producers/consumers, known flavour divergences
 - [`docs/ci.md`](docs/ci.md) - CI pipeline: job graph, integration test case,
   local reproduction
-- [`docs/versioning.md`](docs/versioning.md) - semver strategy exploration
-  for the three flavours
+- [`RELEASING.md`](RELEASING.md) - automated semver release flow, commit rules,
+  release assets, troubleshooting
+- [`docs/release.md`](docs/release.md) - high-level release process overview
+- [`docs/versioning.md`](docs/versioning.md) - versioning decisions and current
+  version locations

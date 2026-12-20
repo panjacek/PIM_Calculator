@@ -3,22 +3,26 @@
 Same interface as the wrapper flavour minus --log_lvl:
     mojo run cli.mojo TX_LIST [--tx_size LIST] [-r RX_LIST]
                 [--rx_size LIST] [--output_file PATH]
+    mojo run cli.mojo --version
 """
 
 from pim_calc import calculate, default_bands, get_results, results_to_json
 from std.collections.string.string import atof
 from std.pathlib import Path
-from std.sys import argv
+from std.sys import argv, get_defined_string
 
+comptime VERSION = get_defined_string["version", "dev"]()
 
 comptime USAGE = """usage: mojo run cli.mojo TX_LIST [--tx_size LIST] [-r RX_LIST]
                              [--rx_size LIST] [--output_file PATH]
+       mojo run cli.mojo --version
 
   TX_LIST   comma separated TX carriers in MHz, e.g. 1900,1910
   --tx_size TX carrier bandwidths in MHz [5,...]
   -r        RX carriers in MHz, e.g. 1915
   --rx_size RX carrier bandwidths in MHz
-  --output_file write results as JSON (same schema as python flavour)"""
+  --output_file write results as JSON (same schema as python flavour)
+  --version print version and exit"""
 
 
 def find_flag(args: List[String], flag: String) -> String:
@@ -47,6 +51,9 @@ def main() raises:
     var args = List[String]()
     for arg in raw_args:
         _ = args.append(String(arg))
+    if len(args) >= 2 and args[1] == "--version":
+        print(VERSION)
+        return
     if len(args) < 2 or args[1] == "-h":
         print(USAGE)
         return

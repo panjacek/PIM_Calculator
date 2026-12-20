@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from PIM_Calculator.pim_calc import PIMCalc, main, results_to_json
+from PIM_Calculator.pim_calc import PIMCalc, __version__, main, results_to_json
 
 
 @pytest.fixture
@@ -55,6 +55,16 @@ def test_main() -> None:
     sys.argv = ["pim_calc.py", "1940,1980", "--rx_list=1752,1900"]
     with pytest.raises(SystemExit):
         main()
+
+
+def test_version_flag(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["PIM_Calculator", "--version"])
+    with pytest.raises(SystemExit) as excinfo:
+        main()
+    assert excinfo.value.code == 0
+    assert capsys.readouterr().out.strip() == __version__
 
 
 def test_calculate(pimc: PIMCalc) -> None:

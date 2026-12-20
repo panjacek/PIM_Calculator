@@ -1,4 +1,4 @@
-.PHONY: test test-unit test-perf test-gui lint format install sync run-cli run-gui clean
+.PHONY: test test-unit test-perf test-gui lint format install sync tidy run-cli run-gui clean
 
 test: test-unit
 
@@ -19,8 +19,11 @@ test-gui:
 	uv run --project . pytest PIM_Calculator/tests/test_pimQt.py -o python_files=test_pimQt.py
 
 lint:
+	uv lock --check --project .
 	uv run ruff check .
+	uv run ruff format --check .
 	uv run mypy PIM_Calculator
+	uv run ty check PIM_Calculator
 	uv run bandit -r PIM_Calculator --exclude PIM_Calculator/tests
 
 format:
@@ -32,6 +35,9 @@ install:
 sync:
 	uv lock --project . --upgrade
 	uv sync --project . --group dev --extra gui
+
+tidy:
+	uv lock --project .
 
 # Default for direct `make -C python run-cli`; root Makefile always forwards its own.
 CALC_ARGS ?= 2152,1932 --rx_list=1752,1900

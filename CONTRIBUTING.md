@@ -2,8 +2,9 @@
 
 ## Setup
 
-Needs [uv](https://docs.astral.sh/uv/) and Go 1.25+ (`~/.local/go/bin` if
-installed by hand). Mojo comes from the pinned `mojo` dependency.
+Needs [uv](https://docs.astral.sh/uv/), Go 1.27+ (`~/.local/go/bin` if
+installed by hand), and `golangci-lint` (v2.16.0). Mojo comes from the pinned
+`mojo` dependency.
 
 ```bash
 uv sync --group dev --group web   # dev + streamlit deps
@@ -16,7 +17,7 @@ Qt GUI needs extra system libs; see the `ImportError` message in
 ## Before sending a change
 
 ```bash
-make lint            # ruff + mypy + bandit (python/tests), go vet, mblack
+make lint            # ruff + mypy + ty + bandit + format/lock (python/tests), golangci-lint, mblack
 make test-unit       # python + go + mojo unit suites
 make test-integration
 make test-python-gui # needs a display or Xvfb
@@ -48,11 +49,19 @@ a separate decision.
 ## Style
 
 - Python: `ruff format` + `ruff check`, full type annotations on public API.
-- Go: default `gofmt`.
+- Go: `gofmt -s`.
 - Mojo: `mblack`.
 - No dead code, no commented-out blocks.
 
 ## Versioning
 
-`VERSION` at the root is the single source of truth; manifests must match it.
-Release notes live in the annotated `vX.Y.Z` tag message, not a changelog file.
+`VERSION` at the root is the single source of truth; the automated release flow
+syncs manifests, the `pim-calculator==X.Y.Z` dependency pin and both uv
+lockfiles. PR/squash commit titles must use conventional commits: `feat:` ->
+minor, `fix:` / `perf:` -> patch, and breaking changes (`!` after type/scope or
+`BREAKING CHANGE` / `BREAKING-CHANGE` body marker) -> major (minor while on
+`0.x`). `docs:`, `test:`, `chore:`, `ci:` and `build:` do not create a release;
+changes only to docs/tests/workflow/Markdown never release. Do not bump versions
+or create tags manually as part of routine work. Release notes live in the draft
+GitHub Release, not a changelog file. See [`RELEASING.md`](RELEASING.md) for the
+full flow and [`docs/release.md`](docs/release.md) for a quick overview.

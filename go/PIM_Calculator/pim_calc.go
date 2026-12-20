@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// Version is injected at build time via -ldflags -X; defaults to dev.
+var Version = "dev"
+
 // configuration for main calculate
 type config struct {
 	freq []float32
@@ -60,7 +63,7 @@ func write_results(path string, args_TX config, args_RX config, im3 im_results, 
 		log.Printf("Error, cannot marshal results: %v", err)
 		return
 	}
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		log.Printf("Error, cannot write output file %v: %v", path, err)
 	}
 }
@@ -95,9 +98,14 @@ func read_args() (config, config, *string) {
 	RX := flag.String("rx_list", "1900", "List of RXs")
 	RX_band := flag.String("rx_band", "5", "List of RX bands")
 	out_file := flag.String("output_file", "", "Write PIM results to file")
+	showVersion := flag.Bool("version", false, "Print version and exit")
 
 	// Parse arguments
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(Version)
+		os.Exit(0)
+	}
 	tx_list := convert_arg(flag.Args()[0])
 	tx_band := convert_arg(*TX_band)
 	rx_list := convert_arg(*RX)
@@ -124,7 +132,7 @@ func remove_duplicates(elements []float32) []float32 {
 	result := []float32{}
 
 	for v := range elements {
-		if encountered[elements[v]] == true {
+		if encountered[elements[v]] {
 			// Do not add duplicate.
 		} else {
 			// Record this element as an encountered element.
@@ -137,13 +145,13 @@ func remove_duplicates(elements []float32) []float32 {
 	return result
 }
 
-func Calculate(TX []float32, TX_band []float32) (im_results, im_results) {
-	if len(TX_band) != len(TX) {
-		log.Printf("%v", fmt.Errorf("Error, TX band list must equal TX freq list"))
+func Calculate(tx []float32, txBand []float32) (im_results, im_results) {
+	if len(txBand) != len(tx) {
+		log.Printf("%v", fmt.Errorf("tx band list must equal tx freq list"))
 		panic("")
 	}
 
-	tx_len := len(TX)
+	tx_len := len(tx)
 	max_order := 5
 
 	// init 'arrays'
@@ -159,8 +167,8 @@ func Calculate(TX []float32, TX_band []float32) (im_results, im_results) {
 		for j := 0; j < tx_len; j++ {
 			for k := 0; k < tx_len; k++ {
 				im_order_cnt = 3
-				IM3 = append(IM3, get_im3(TX[i], TX[j], TX[k]))
-				IM3_band = append(IM3_band, TX_band[i]+TX_band[j]+TX_band[k])
+				IM3 = append(IM3, get_im3(tx[i], tx[j], tx[k]))
+				IM3_band = append(IM3_band, txBand[i]+txBand[j]+txBand[k])
 
 				if max_order == im_order_cnt {
 					continue
@@ -168,8 +176,8 @@ func Calculate(TX []float32, TX_band []float32) (im_results, im_results) {
 				for l := 0; l < tx_len; l++ {
 					for m := 0; m < tx_len; m++ {
 						im_order_cnt = 5
-						IM5 = append(IM5, get_im5(TX[i], TX[j], TX[k], TX[l], TX[m]))
-						IM5_band = append(IM5_band, TX_band[i]+TX_band[j]+TX_band[k]+TX_band[l]+TX_band[m])
+						IM5 = append(IM5, get_im5(tx[i], tx[j], tx[k], tx[l], tx[m]))
+						IM5_band = append(IM5_band, txBand[i]+txBand[j]+txBand[k]+txBand[l]+txBand[m])
 					}
 				}
 			}
@@ -232,6 +240,10 @@ func PIM_Calculator() {
 }
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-version") {
+		fmt.Println(Version)
+		return
+	}
 	print_div("-", 80)
 	fmt.Println("|\tThis is PIM Calculator")
 	print_div("-", 80)

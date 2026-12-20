@@ -44,8 +44,8 @@ func TestPIM(t *testing.T) {
 		t.Errorf("IM5 full len is: %d, want: %d", len(im5.IM_full), len(im5.IM))
 	}
 
-	//fmt.Println("I've got this:\n", im3)
-	//fmt.Println("I've got this:\n", im5)
+	// fmt.Println("I've got this:\n", im3)
+	// fmt.Println("I've got this:\n", im5)
 }
 
 func BenchmarkCalculate(b *testing.B) {

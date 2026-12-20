@@ -1,7 +1,10 @@
-.PHONY: all test lint format build run-cli sync clean
+.PHONY: all test lint format build build-release-assets run-cli sync tidy clean
 
 # All build artifacts land in the shared root dist/ directory.
 DIST := ../dist
+RELEASE_DIR ?= $(DIST)/release
+VERSION := $(shell cat ../VERSION)
+VERSION_LDFLAGS := -X github.com/panjacek/PIM_Calculator/go/PIM_Calculator.Version=$(VERSION)
 BIN := $(DIST)/pim_calc-go
 
 all: build
@@ -11,17 +14,35 @@ test:
 	@go tool cover -func=coverage.out | tail -1
 
 lint:
-	go vet ./...
+	golangci-lint run ./...
+	test -z "$$(gofmt -s -l .)"
+	go mod tidy -diff
 
 format:
-	gofmt -l -w .
+	gofmt -s -l -w .
 
 build:
 	mkdir -p $(DIST)
-	go build -o $(BIN) PIM_Calculator.go
+	go build -trimpath -ldflags "-s -w $(VERSION_LDFLAGS)" -o $(BIN) PIM_Calculator.go
+
+build-release-assets:
+	mkdir -p $(RELEASE_DIR)
+	@for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+		os=$${target%/*}; \
+		arch=$${target#*/}; \
+		ext=""; \
+		if [ "$$os" = "windows" ]; then ext=".exe"; fi; \
+		out="$(RELEASE_DIR)/pim_calc-go-v$(VERSION)-$$os-$$arch$$ext"; \
+		echo "building $$out"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath \
+			-ldflags "-s -w $(VERSION_LDFLAGS)" -o "$$out" PIM_Calculator.go || exit 1; \
+	done
 
 sync:
 	go get -u ./...
+	go mod tidy
+
+tidy:
 	go mod tidy
 
 # Default for direct `make -C go run-cli`; root Makefile always forwards its own.
@@ -36,4 +57,3 @@ run-cli: build
 clean:
 	rm -f $(BIN)
 	rm -f go
-
