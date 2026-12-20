@@ -39,7 +39,7 @@ version. Data/schema versions remain independent from the package version.
   bumps/tags are not part of the flow.
 - **Changelog:** GitHub Release notes generated from commits; no changelog file
   or manual tag-message release notes.
-- **Packaging:** release assets (Go binaries, Linux Mojo binary with bundled
+- **Packaging:** release assets (Go binaries, Linux Mojo `.tar.gz` bundle with
   runtime libs, Python wheel/sdist, checksums) are built and smoke-tested in CI
   and attached to the draft release; no PyPI/Docker publishing in v1.
 - **First release:** bootstrap with no tag tags the current `VERSION` as a

@@ -78,10 +78,10 @@ flowchart LR
   `integration`, `web-e2e` and `python-perf` so a failing test job skips the
   expensive package build. Once everything is green it runs
   `make build-release-assets test-release-assets`, staging versioned assets in
-  `dist/release/` (Go cross binaries, Linux Mojo binary with bundled runtime
-  libs, Python wheel/sdist, `SHA256SUMS.txt`) and smoke-testing them (Go host
-  binary, clean `ubuntu:26.04` container for Mojo, fresh temp virtualenvs for
-  wheel and sdist). It uploads `dist/release/` as the
+  `dist/release/` (Go cross binaries, Mojo `.tar.gz` bundle with runtime libs,
+  Python wheel/sdist, `SHA256SUMS.txt`) and smoke-testing them (Go host binary,
+  clean `ubuntu:26.04` container for Mojo, fresh temp virtualenvs for wheel and
+  sdist). It uploads `dist/release/` as the
   `packages-linux-amd64` run artifact (14-day retention). Broken/non-portable
   packages fail this job and block merge; CD runs the exact same targets and
   attaches the assets to the draft GitHub Release (no PyPI/Docker publishing in
@@ -102,7 +102,7 @@ flowchart LR
 | mojo-test   | `make test-mojo` (Mojo TestSuite, pure + CPython interop) |
 | integration | see below                                                 |
 | web-e2e     | `make test-web` (streamlit unit + playwright e2e; chromium install + `make build-go` in-job) |
-| binaries    | `make build-release-assets test-release-assets` (Go cross binaries, Linux Mojo binary + bundled libs, python wheel/sdist, SHA256SUMS; Go host + clean ubuntu:26.04 Mojo container + fresh-venv wheel/sdist smoke tests); uploads `dist/release/` as `packages-linux-amd64`, 14-day retention |
+| binaries    | `make build-release-assets test-release-assets` (Go cross binaries, Linux Mojo `.tar.gz` bundle with runtime libs, python wheel/sdist, SHA256SUMS; Go host + clean ubuntu:26.04 Mojo container + fresh-venv wheel/sdist smoke tests); uploads `dist/release/` as `packages-linux-amd64`, 14-day retention |
 
 ### Integration job
 
@@ -202,11 +202,11 @@ make test-integration
   summaries. Mojo's TestSuite has no coverage tooling.
 - Go version comes from `go/go.mod` via `setup-go`.
 - The `binaries` job uses Docker (available on GitHub-hosted `ubuntu-latest`)
-  to run the staged Mojo binary in a clean `ubuntu:26.04` image with no repo
-  `.venv` / `LD_LIBRARY_PATH`; wheel and sdist are installed in fresh temporary
-  venvs outside the repo. Locally without Docker, `test-release-assets` uses a
-  bundled-libs fallback with an `$ORIGIN` RUNPATH check, while CI requires the
-  container test and fails if it fails.
+  to run the staged Mojo `.tar.gz` bundle in a clean `ubuntu:26.04` image with
+  no repo `.venv` / `LD_LIBRARY_PATH`; wheel and sdist are installed in fresh
+  temporary venvs outside the repo. Locally without Docker,
+  `test-release-assets` uses a bundled-libs fallback with an `$ORIGIN` RUNPATH
+  check, while CI requires the container test and fails if it fails.
 - GUI job installs the X/GL system packages listed by the `gui` stage of
   `python/Dockerfile` (same package list the docker image relies on,
   including `libegl1`/`libgl1` required by PySide6).

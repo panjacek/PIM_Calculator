@@ -61,8 +61,9 @@ CD or use `workflow_dispatch` to resume.
 - Go cross-compiled binaries: `linux-amd64`, `linux-arm64`, `darwin-amd64`,
   `darwin-arm64`, `windows-amd64.exe`. Only `linux-amd64` is runtime-tested;
   the rest are compile/format checks only.
-- Mojo pure `linux-amd64` binary with bundled runtime `.so` libraries and
-  `$ORIGIN` RUNPATH; tested with `--version` and the canonical case in a clean
+- Mojo `.tar.gz` bundle `pim_calc-mojo-pure-vX.Y.Z-linux-amd64.tar.gz` containing
+  the pure `linux-amd64` binary and runtime `.so` libraries next to it
+  (`$ORIGIN` RUNPATH); tested with `--version` and the canonical case in a clean
   `ubuntu:26.04` container (`--platform linux/amd64`, no repo `.venv` or
   `LD_LIBRARY_PATH`).
 - Python wheel and sdist; each installed in a fresh temporary virtualenv outside
